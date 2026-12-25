@@ -1,0 +1,142 @@
+# Prueft taeglich auf eine neue OpenChamber-Version, testet den Repack in
+# Fedora 45 und committet die Versionsanhebung. Danach wird der COPR-Bau
+# ueber den Webhook gestartet.
+name: Neue OpenChamber-Version
+
+on:
+  schedule:
+    - cron: "43 5 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version ohne v, leer = neuestes Release"
+        required: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version ermitteln
+        id: version
+        run: |
+          set -euo pipefail
+          latest="${{ inputs.version }}"
+          if [[ -z "$latest" ]]; then
+            latest="$(gh api repos/openchamber/openchamber/releases/latest --jq .tag_name)"
+          fi
+          latest="${latest#v}"
+          current="$(sed -n 's/^Version:[[:space:]]*//p' openchamber.spec)"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          if ! [[ "$latest" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::warning::Upstream-Version '$latest' ist fuer RPM ungeeignet, Update uebersprungen."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Spec: $current, Upstream: $latest"
+          skip=false
+          if [[ "$latest" == "$current" ]]; then
+            skip=true
+          elif [[ "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -1)" != "$latest" ]]; then
+            skip=true
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+      - name: Release-Asset pruefen
+        if: steps.version.outputs.skip == 'false'
+        env:
+          V: ${{ steps.version.outputs.latest }}
+        run: |
+          set -euo pipefail
+          asset="OpenChamber-$V-linux-x86_64.rpm"
+          gh api "repos/openchamber/openchamber/releases/tags/v$V" --jq '.assets[].name' \
+            | grep -qx "$asset" || { echo "Release-Asset $asset fehlt" >&2; exit 1; }
+
+      - name: Version setzen
+        if: steps.version.outputs.skip == 'false'
+        env:
+          V: ${{ steps.version.outputs.latest }}
+        run: |
+          set -euo pipefail
+          sed -i "s/^Version:.*/Version:        $V/" openchamber.spec
+          sed -i "s/^Release:.*/Release:        1%{?dist}/" openchamber.spec
+          python3 - "$V" <<'PY'
+          import datetime
+          import sys
+
+          latest = sys.argv[1]
+          path = "openchamber.spec"
+          spec = open(path).read()
+          entry = (
+              f"* {datetime.date.today():%a %b %d %Y} Benedikt Nimmervoll "
+              f"<beneedict@users.noreply.github.com> - {latest}-1\n"
+              f"- Update to OpenChamber {latest}.\n"
+          )
+          spec = spec.replace("%changelog\n", "%changelog\n" + entry, 1)
+          open(path, "w").write(spec)
+          PY
+          git diff -- openchamber.spec
+
+      - name: Repack in Fedora 45 testen
+        id: build
+        if: steps.version.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          docker run --rm -e LANG=C.UTF-8 -v "$PWD:/work" -w /work fedora:45 \
+            bash -lc '
+              set -eu
+              dnf -y install rpmdevtools cpio desktop-file-utils
+              ./make-srpm.sh
+              rpmbuild --rebuild --define "_rpmdir /work/out/rpms" out/openchamber-*.src.rpm
+            '
+
+      - name: Version committen
+        if: steps.version.outputs.skip == 'false'
+        env:
+          V: ${{ steps.version.outputs.latest }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add openchamber.spec
+          git commit -m "Update auf OpenChamber $V"
+          git push origin HEAD:main
+
+      - name: COPR-Bau starten
+        id: webhook
+        if: steps.version.outputs.skip == 'false'
+        env:
+          COPR_WEBHOOK_URL: ${{ secrets.COPR_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$COPR_WEBHOOK_URL" || { echo "Secret COPR_WEBHOOK_URL fehlt" >&2; exit 1; }
+          curl -fsS -X POST -H 'Content-Type: application/json' -d '{}' "$COPR_WEBHOOK_URL"
+
+      - name: Issue bei Fehler
+        if: failure() && steps.version.outputs.skip == 'false'
+        env:
+          V: ${{ steps.version.outputs.latest }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Das automatische Update auf OpenChamber v$V ist gescheitert."
+            echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo "Build-Test: ${{ steps.build.outcome }}"
+            echo "Webhook: ${{ steps.webhook.outcome }}"
+            echo
+            echo "Von Hand: Version in \`openchamber.spec\` anheben, Changelog ergänzen, committen, pushen. COPR baut dann."
+            echo "COPR behaelt bis dahin die letzte gute Version."
+          } > issue.md
+          gh issue create --title "Update auf OpenChamber $V gescheitert" --body-file issue.md

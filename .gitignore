@@ -1,0 +1,7 @@
+out/
+sources/
+srpms/
+rpms/
+*.src.rpm
+*.log
+*~
