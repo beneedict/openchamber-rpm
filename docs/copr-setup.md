@@ -47,13 +47,15 @@ copr-cli new-webhook-secret openchamber
 Die Webhook-URL hat die Form
 
 ```
-https://copr.fedorainfracloud.org/webhooks/github/<token>/beneedict/openchamber/
+https://copr.fedorainfracloud.org/webhooks/github/<copr-id>/<uuid>/
 ```
 
 Eingetragen als GitHub-Webhook (`push`, Content-Type `application/json`), Hook-ID
-`729855355`. Dieselbe URL liegt als Repo-Secret `COPR_WEBHOOK_URL` vor, damit der
-Update-Workflow den Bau nach einem Push mit dem Actions-Token auslösen kann (Pushes
-mit `GITHUB_TOKEN` lösen keine GitHub-Webhooks aus).
+`729855355`. COPR erwartet die Projekt-ID (`3327030`) und die UUID aus dem Secret
+im Pfad; das alte Format `/webhooks/github/<token>/beneedict/openchamber/` liefert
+inzwischen 404. Dieselbe URL liegt als Repo-Secret `COPR_WEBHOOK_URL` vor, damit
+der Update-Workflow den Bau nach einem Push mit dem Actions-Token auslösen kann
+(Pushes mit `GITHUB_TOKEN` lösen keine GitHub-Webhooks aus).
 
 ```bash
 gh api repos/beneedict/openchamber-rpm/hooks -X POST \
