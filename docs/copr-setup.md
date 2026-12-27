@@ -78,7 +78,9 @@ copr-cli build-package openchamber --name openchamber
 ```
 
 Build [11595116](https://copr.fedorainfracloud.org/coprs/build/11595116) war am
-2026-12-25 für Fedora 44, 45 und Rawhide (x86_64) erfolgreich.
+2026-12-25 für Fedora 44, 45 und Rawhide (x86_64) erfolgreich. Der GitHub-Hook
+(Hook-ID `729855355`, Content-Type `application/json`) liefert `200 OK`; ein Push
+auf `main` startet den COPR-Bau automatisch.
 
 ## 5. Automatische Updates
 
