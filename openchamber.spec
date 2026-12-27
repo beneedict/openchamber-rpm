@@ -3,7 +3,7 @@
 %global __os_install_post %{nil}
 
 Name:           openchamber
-Version:        2.12.0
+Version:        2.12.1
 Release:        1%{?dist}
 Summary:        Workspace for AI coding agents
 
@@ -124,6 +124,8 @@ fi
 /usr/share/icons/hicolor/512x512/apps/openchamber.png
 
 %changelog
+* Sun Dec 27 2026 Benedikt Nimmervoll <beneedict@users.noreply.github.com> - 2.12.1-1
+- Update to OpenChamber 2.12.1.
 * Fri Dec 25 2026 Benedikt Nimmervoll <beneedict@users.noreply.github.com> - 2.12.0-1
 - Initial COPR package: repack of the official OpenChamber 2.12.0 x86_64 RPM
   with Fedora metadata and package-managed updates through dnf.
