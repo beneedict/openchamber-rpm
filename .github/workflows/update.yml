@@ -1,11 +1,11 @@
-# Prueft taeglich auf eine neue OpenChamber-Version, testet den Repack in
+# Prueft stuendlich auf eine neue OpenChamber-Version, testet den Repack in
 # Fedora 45 und committet die Versionsanhebung. Danach wird der COPR-Bau
 # ueber den Webhook gestartet.
 name: Neue OpenChamber-Version
 
 on:
   schedule:
-    - cron: "43 5 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       version:
@@ -121,7 +121,16 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$COPR_WEBHOOK_URL" || { echo "Secret COPR_WEBHOOK_URL fehlt" >&2; exit 1; }
-          curl -fsS -X POST -H 'Content-Type: application/json' -d '{}' "$COPR_WEBHOOK_URL"
+          # Der GitHub-Webhook-Endpunkt von COPR erwartet GitHub-Header und
+          # eine Push-Payload; ein leerer POST liefert dort HTTP 500.
+          sha="$(git rev-parse HEAD)"
+          repo="https://github.com/${GITHUB_REPOSITORY}.git"
+          curl -fsS -X POST "$COPR_WEBHOOK_URL" \
+            -H 'Content-Type: application/json' \
+            -H 'User-Agent: GitHub-Hookshot/openchamber-update' \
+            -H 'X-GitHub-Event: push' \
+            -H "X-GitHub-Delivery: openchamber-update-${sha}" \
+            -d "{\"ref\":\"refs/heads/main\",\"after\":\"${sha}\",\"repository\":{\"clone_url\":\"${repo}\"},\"commits\":[{\"added\":[],\"modified\":[\"openchamber.spec\"],\"removed\":[]}],\"sender\":{\"url\":\"https://github.com/${GITHUB_ACTOR}\"}}"
 
       - name: Issue bei Fehler
         if: failure() && steps.version.outputs.skip == 'false'

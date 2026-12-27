@@ -69,7 +69,10 @@ printf '%s\n' '<webhook-url>' \
 ```
 
 Das Token steht nicht im Repo; es ist nur über `new-webhook-secret` (neu erzeugen)
-oder die COPR-Weboberfläche sichtbar.
+oder die COPR-Weboberfläche sichtbar. Der GitHub-Endpunkt braucht GitHub-Header
+(`X-GitHub-Event: push`) und eine Push-Payload mit geänderter `openchamber.spec`;
+ein leerer POST liefert HTTP 500. Der Update-Workflow baut diese Payload daher
+selbst und stößt damit den Rebuild an.
 
 ## 4. Erster Build
 
@@ -84,7 +87,7 @@ auf `main` startet den COPR-Bau automatisch.
 
 ## 5. Automatische Updates
 
-`.github/workflows/update.yml` prüft täglich das neueste GitHub-Release von
+`.github/workflows/update.yml` prüft stündlich das neueste GitHub-Release von
 `openchamber/openchamber`, hebt `Version` in `openchamber.spec` an, baut den Repack
 testweise in Fedora 45 und startet danach den COPR-Webhook. Schlägt der Test fehl,
 wird kein Commit gemacht und ein Issue eröffnet.
